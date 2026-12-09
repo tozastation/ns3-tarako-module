@@ -7,7 +7,7 @@
 #     conf.check_nonfatal(header_name='stdint.h', define_name='HAVE_STDINT_H')
 
 def build(bld):
-    module = bld.create_ns3_module('tarako', ['core'])
+    module = bld.create_ns3_module('tarako', ['core', 'network', 'mobility', 'propagation', 'spectrum', 'energy', 'lr-wpan', 'lorawan'])
     module.source = [
         'model/csv.cc',
         'model/logger.cc',

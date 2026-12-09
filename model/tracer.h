@@ -6,9 +6,11 @@
 
 #include "ns3/lora-net-device.h"
 #include "ns3/group_node.h"
-#include "ns3/ble-net-device.h"
 
-#include <unordered_map> 
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
 
 namespace ns3 {
 namespace tarako {
@@ -41,6 +43,27 @@ namespace tarako {
     );
     extern void OnActivateNodeForGroup ( 
         tarako::TarakoNodeData* node_data
+    );
+
+    // Decomposed, unit-testable group state-transition helpers
+    extern void BuildAggregatedPayloadAndCandidates (
+        const tarako::TarakoNodeData& leader_node,
+        tarako::TarakoGroupLeaderPayload& out_payload,
+        std::vector<std::tuple<std::string, double>>& out_candidates
+    );
+    extern void ApplyDownlinkTransition (
+        tarako::TarakoNodeData* node_data,
+        const tarako::TarakoGroupDownlink& downlink
+    );
+    extern void HandleLeaderReceive (
+        tarako::TarakoNodeData* node_data,
+        const std::string& src_addr,
+        Ptr<Packet> packet
+    );
+    extern void HandleMemberReceive (
+        tarako::TarakoNodeData* node_data,
+        const std::string& src_addr,
+        Ptr<Packet> packet
     );
 
     extern void DataIndication (

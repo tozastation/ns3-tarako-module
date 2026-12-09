@@ -51,12 +51,47 @@ double TarakoUtil::ConvertStringToDouble(std::string value)
 
 bool TarakoUtil::IsSupportedGarbageBoxType(std::string value)
 {
-    if (stoi(value) == 0)
+    if (!value.empty() && value.back() == '\r')
+    {
+        value.pop_back();
+    }
+    if (value == "○")
+    {
+        return true;
+    }
+    if (value.empty())
     {
         return false;
-    } 
-    else return true;
+    }
+    try
+    {
+        return std::stoi(value) != 0;
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
 }
+
+namespace {
+bool IsNumericField(const std::string& s)
+{
+    if (s.empty())
+    {
+        return false;
+    }
+    try
+    {
+        size_t pos = 0;
+        (void)std::stod(s, &pos);
+        return pos == s.size();
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
+}
+} // namespace
 
 std::vector<GarbageBox> TarakoUtil::GetGarbageBox(std::string csv_file)
 {
@@ -66,8 +101,16 @@ std::vector<GarbageBox> TarakoUtil::GetGarbageBox(std::string csv_file)
     if (!objCsv.getCsv(data)) {
         throw 1;
     }
-    for (unsigned int row = 1; row < data.size(); row++) {
+    unsigned int start_row = 0;
+    if (!data.empty() && data[0].size() > static_cast<size_t>(TarakoConst::LATITUDE) &&
+        !IsNumericField(data[0][TarakoConst::LATITUDE])) {
+        start_row = 1;
+    }
+    for (unsigned int row = start_row; row < data.size(); row++) {
         std::vector<std::string> rec = data[row];
+        if (rec.size() <= static_cast<size_t>(TarakoConst::RESOURCE)) {
+            continue;
+        }
         GarbageBox g_box;
 
         g_box.id            = rec[TarakoConst::ID];
@@ -90,22 +133,24 @@ std::vector<std::string> TarakoUtil::GetPairGarbageBox(std::string csv_file, std
     if (!objCsv.getCsv(data)) {
         throw 1;
     }
-    for (unsigned int row = 1; row < data.size(); row++) {
+    for (unsigned int row = 0; row < data.size(); row++) {
         std::vector<std::string> rec = data[row];
+        if (rec.empty()) {
+            continue;
+        }
         std::string base = rec[0];
         if (base == belong_to) {
-            for(auto& v: rec) {
-                if (base != v) {
-                    v.erase(v.size() - 1);
+            for (size_t i = 1; i < rec.size(); ++i) {
+                std::string v = rec[i];
+                if (!v.empty() && v.back() == '\r') {
+                    v.pop_back();
+                }
+                if (!v.empty() && base != v) {
                     result.push_back(v);
                 }
             }
             break;
         }
-    }
-    if (result.size()!=0) {
-        // std::cout << belong_to << "," << result.at(0) << std::endl;
-        // std::cout << belong_to.length() << "," << result.at(0).length() << std::endl;
     }
     return result;
 }
@@ -125,6 +170,10 @@ std::string TarakoUtil::GetFirstLeader(std::vector<std::tuple<int, std::string>>
 
 std::string TarakoUtil::GetNextGroupLeader(std::vector<std::tuple<std::string, double>> nodes)
 {
+    if (nodes.empty())
+    {
+        return "";
+    }
     std::string next_group_leader = std::get<0>(nodes.at(0));
     double lowest_energy_consumption = std::get<1>(nodes.at(0));
     for (auto& node: nodes)
@@ -146,8 +195,7 @@ bool TarakoUtil::IsMultipleNode(tarako::GarbageBox g_box)
     if (g_box.incombustible) count++;
     if (g_box.resource) count++;
     
-    if (count > 0) return true;
-    else return false;
+    return count > 1;
 }
 
 std::string TarakoUtil::GetCurrentTimeStamp()

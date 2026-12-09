@@ -27,6 +27,9 @@ class TarakoConst
     static const bool EnableEqualization = true;
     static const int SIMURATION_TIME = 24; // Hours
     static const int ACTIVATION_INTERVAL = 10; // Seconds
+    // BLE Energy Cost per packet (unified between GL election & CSV aggregation)
+    static constexpr double BLE_TX_ENERGY_PER_PACKET = 0.0006;
+    static constexpr double BLE_RX_ENERGY_PER_PACKET = 0.0006;
 };
 
 }

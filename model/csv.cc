@@ -24,6 +24,9 @@ bool Csv::getCsv(vector<vector<string>>& data, const char delim)
     // ファイルREAD
     string buf;                 // 1行分バッファ
     while (getline(ifs, buf)) {
+        if (!buf.empty() && buf.back() == '\r') {
+            buf.pop_back();
+        }
         vector<string> rec;     // 1行分ベクタ
         istringstream iss(buf); // 文字列ストリーム
         string field;           // 1列分文字列
