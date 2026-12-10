@@ -1,77 +1,100 @@
-#ifndef GROUP_NODE_HPP
-#define GROUP_NODE_HPP
-
-#include <string>
-#include <vector>
+/* -*- Mode:C++; c-file-style:"gnu"; indent-tabs-mode:nil; -*- */
+#ifndef TARAKO_GROUP_NODE_H
+#define TARAKO_GROUP_NODE_H
 
 #include "ns3/packet.h"
 #include "ns3/ptr.h"
-#include "ns3/timer.h"
-#include "ns3/position-allocator.h"
-#include "ns3/ble-net-device.h"
-#include "ns3/lora-net-device.h"
-#include "garbage_station.h"
-#include <ns3/lr-wpan-net-device.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <ostream>
+#include <string>
 
 namespace ns3 {
 namespace tarako {
-    enum TarakoNodeStatus: int {
-        group_leader = 1,
-        group_member = 2,
-        only_lorawan = 3
-    };
 
-    class TarakoNodeData
+// [C++のお作法] スコープ付き列挙体 (enum class) により、異なる enum 同士の
+// 誤比較や int への暗黙変換をコンパイル時に防止する。
+enum class TarakoNodeStatus : uint8_t
+{
+  GroupLeader = 1,
+  GroupMember = 2,
+  OnlyLoRaWAN = 3
+};
+
+inline std::ostream&
+operator<< (std::ostream& os, TarakoNodeStatus status)
+{
+  switch (status)
     {
-        public:
-        // Basic Info
-        int id;
-        std::string belong_to;
-        
-        ns3::Vector3D position;
-        ns3::Time activate_time;
-        ns3::Time conn_interval;
-        double total_energy_consumption;
-        // Group Info
-        TarakoNodeStatus current_status;
-        std::string leader_node_addr;
-        std::vector<std::tuple<int, std::string>> group_node_addrs;
-        bool EnableGrouping;
-        bool EnableEqualization; 
-        // LoRaWAN
-        int lora_network_addr;
-        double lora_energy_consumption;
-        std::vector<Ptr<Packet>> sent_packets_by_lora;
-        std::vector<Ptr<Packet>> received_packets_by_lora;
-        // BLE
-        std::string ble_network_addr;
-        double ble_energy_consumption;
-        std::vector<Ptr<Packet>> sent_packets_by_ble;
-        std::vector<Ptr<Packet>> received_packets_by_ble;
-        std::vector<std::tuple<std::string, Ptr<Packet>>> buffered_packets;
-        // Net Device Object
-        Ptr<lorawan::LoraNetDevice> lora_net_device;
-        Ptr<ns3::LrWpanNetDevice> lr_wpan_net_device;
-        Ptr<ns3::BleNetDevice> ble_net_device;
-        // Sensor
-        tarako::GarbageBoxSensor sensor;
-        TarakoNodeData();
-        std::string ToString();
-    };
-
-    struct TarakoGroupLeaderPayload {
-        std::vector<std::tuple<std::string, GarbageBoxStatus>> node_infos;
-    };
-
-    struct TarakoGroupMemberPayload {
-        GarbageBoxStatus status;
-        double lora_energy_consumption;
-        int cnt_ble;
-    };
-
-    struct TarakoGroupDownlink {
-        ns3::Mac16Address next_leader_id;
-    };
+    case TarakoNodeStatus::GroupLeader:
+      return os << "GroupLeader";
+    case TarakoNodeStatus::GroupMember:
+      return os << "GroupMember";
+    case TarakoNodeStatus::OnlyLoRaWAN:
+      return os << "OnlyLoRaWAN";
+    default:
+      return os << "Unknown(" << static_cast<unsigned> (status) << ")";
+    }
 }
-}
-#endif
+
+// [C++のお作法] std::tuple<int, std::string> や std::tuple<std::string, double> だと
+// std::get<0> / std::get<1> の意味が呼び出し側で分からずバグの温床になる。
+// 意味のあるフィールド名を持つ小さな struct に置き換える。
+struct GroupPeer
+{
+  uint32_t lora_addr = 0;
+  std::string ble_addr;
+
+  // [C++11のお作法] デフォルトメンバ初期化子と {a, b} 初期化を両立するためコンストラクタを定義。
+  GroupPeer () = default;
+  GroupPeer (uint32_t lora, std::string ble)
+    : lora_addr (lora), ble_addr (std::move (ble))
+  {
+  }
+};
+
+struct LeaderCandidate
+{
+  std::string ble_addr;
+  double total_energy = 0.0;
+
+  LeaderCandidate () = default;
+  LeaderCandidate (std::string ble, double energy)
+    : ble_addr (std::move (ble)), total_energy (energy)
+  {
+  }
+};
+
+struct BufferedMemberPacket
+{
+  std::string src_ble_addr;
+  Ptr<Packet> packet;
+
+  BufferedMemberPacket () = default;
+  BufferedMemberPacket (std::string addr, Ptr<Packet> pkt)
+    : src_ble_addr (std::move (addr)), packet (std::move (pkt))
+  {
+  }
+};
+
+// [ns-3のお作法] シミュレーションイベントはモジュール内のグローバル変数に溜めず、
+// Application の TracedCallback ("SimEvent") 経由で購読者（シナリオ側）へ通知する。
+struct TarakoSimEvent
+{
+  double time_s = 0.0;
+  std::string type; // INIT_GL, INIT_GM, INIT_LORA, BLE_GM_TX, BLE_DL_TX, BLE_RX, LORA_TX, ROLE_GL, ROLE_GM
+  uint32_t node_id = 0;
+  std::string src_ble;
+  std::string dst_ble;
+  std::string detail;
+};
+
+// Unified energy calculation helpers
+double CalcBleEnergy (size_t tx_packets, size_t rx_packets);
+double CalcTotalNodeEnergy (double lora_energy, size_t ble_tx_packets, size_t ble_rx_packets);
+
+} // namespace tarako
+} // namespace ns3
+
+#endif /* TARAKO_GROUP_NODE_H */
