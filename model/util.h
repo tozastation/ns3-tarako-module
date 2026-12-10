@@ -56,6 +56,15 @@ public:
   // 期待するメートル単位の直交座標 (ECEF) へ変換する。
   static Vector GeographicToCartesian (double latitude, double longitude, double altitude_m);
 
+  // [ns-3のお作法] BuildingsHelper / ns3::Building の Box(xmin, xmax, ymin, ymax, 0, height)
+  // と整合させるため、基準点 (origin_lat, origin_lon) を原点 (0, 0, 0) とする
+  // 局所平面直交座標 (ENU: East=+x, North=+y, Up=+z [m]) へ変換する。
+  static Vector GeographicToEnu (double latitude,
+                                 double longitude,
+                                 double altitude_m,
+                                 double origin_lat,
+                                 double origin_lon);
+
   static std::string GetCurrentTimeStamp ();
 };
 

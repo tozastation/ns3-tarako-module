@@ -171,6 +171,18 @@ private:
     NS_TEST_ASSERT_MSG_EQ (hdr_boxes.size (), 1u, "Header row should be skipped");
     NS_TEST_ASSERT_MSG_EQ (hdr_boxes[0].id, "GS003", "Data row should be GS003");
 
+    // Official 10-column Higashiura CSV (quoted fields)
+    const std::string official_path = WriteTempCsv (
+        CreateTempDirFilename ("tarako_test_official.csv"),
+        "\"地方公共団体コード\",\"ID\",\"名称\",\"地区名\",\"緯度\",\"経度\",\"ゴミカレンダー区分\",\"もえるゴミ\",\"もえないゴミ\",\"資源ごみ\"\r\n"
+        "\"234427\",\"GS001\",\"森岡1\",\"森岡\",\"34.993933\",\"136.967872\",\"森岡地区\",\"\",\"○\",\"○\"\r\n");
+    const auto official_boxes = TarakoUtil::GetGarbageBox (official_path);
+    NS_TEST_ASSERT_MSG_EQ (official_boxes.size (), 1u, "Official 10-col CSV should parse 1 row");
+    NS_TEST_ASSERT_MSG_EQ (official_boxes[0].id, "GS001", "Quoted ID should be unquoted");
+    NS_TEST_ASSERT_MSG_EQ (official_boxes[0].burnable, false, "Empty quoted burnable should be false");
+    NS_TEST_ASSERT_MSG_EQ (official_boxes[0].incombustible, true, "Quoted circle should be true");
+    NS_TEST_ASSERT_MSG_EQ (official_boxes[0].resource, true, "Quoted trailing circle should be true");
+
     const std::string pair_path = WriteTempCsv (
         CreateTempDirFilename ("tarako_test_pair.csv"),
         "GS003,GS025\r\n"
@@ -194,12 +206,18 @@ private:
       }
     NS_TEST_ASSERT_MSG_EQ (caught_std_exception, true, "Missing CSV must throw std::runtime_error");
 
-    // GeographicToCartesian distance between GS005 and GS013 should be ~52m (not ~0.0006m)
+    // GeographicToCartesian & GeographicToEnu distance between GS005 and GS013 should be ~52m
     const Vector p1 = TarakoUtil::GeographicToCartesian (34.994912, 136.967521, 1.0);
     const Vector p2 = TarakoUtil::GeographicToCartesian (34.994942, 136.966953, 1.0);
     const double dist_m = CalculateDistance (p1, p2);
     NS_TEST_ASSERT_MSG_GT (dist_m, 40.0, "GS005-GS013 distance in meters should be > 40m");
     NS_TEST_ASSERT_MSG_LT (dist_m, 70.0, "GS005-GS013 distance in meters should be < 70m");
+
+    const Vector e1 = TarakoUtil::GeographicToEnu (34.994912, 136.967521, 1.0, 34.984811, 136.962978);
+    const Vector e2 = TarakoUtil::GeographicToEnu (34.994942, 136.966953, 1.0, 34.984811, 136.962978);
+    const double enu_dist_m = CalculateDistance (e1, e2);
+    NS_TEST_ASSERT_MSG_EQ_TOL (enu_dist_m, dist_m, 1.0, "ENU and ECEF distances should agree within 1m");
+    NS_TEST_ASSERT_MSG_EQ_TOL (e1.z, 1.0, 1e-9, "ENU altitude Z should preserve height in meters");
   }
 };
 

@@ -7,6 +7,7 @@
 #include "ns3/geographic-positions.h"
 
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -82,18 +83,40 @@ TarakoUtil::IsSupportedGarbageBoxType (const std::string& value)
 
 namespace {
 
+std::string
+StripQuotesAndCr (const std::string& s)
+{
+  size_t start = 0;
+  size_t end = s.size ();
+  while (end > start && (s[end - 1] == '\r' || s[end - 1] == ' '))
+    {
+      --end;
+    }
+  while (start < end && s[start] == ' ')
+    {
+      ++start;
+    }
+  if (end - start >= 2 && s[start] == '"' && s[end - 1] == '"')
+    {
+      ++start;
+      --end;
+    }
+  return s.substr (start, end - start);
+}
+
 bool
 IsNumericField (const std::string& s)
 {
-  if (s.empty ())
+  const std::string cleaned = StripQuotesAndCr (s);
+  if (cleaned.empty ())
     {
       return false;
     }
   try
     {
       size_t pos = 0;
-      (void) std::stod (s, &pos);
-      return pos == s.size ();
+      (void) std::stod (cleaned, &pos);
+      return pos == cleaned.size ();
     }
   catch (const std::exception&)
     {
@@ -116,9 +139,24 @@ TarakoUtil::GetGarbageBox (const std::string& csv_file)
       throw std::runtime_error ("Failed to open garbage box CSV file: " + csv_file);
     }
 
+  if (data.empty ())
+    {
+      return g_boxes;
+    }
+
+  // [自治体データ対応] 6列の簡易CSV (ID,lat,lon,burn,incomb,res) と、
+  // 10列の東浦町公式オープンデータCSV ("自治体コード","ID","名称","地区名","緯度","経度","区分","もえる","もえない","資源")
+  // の両方を自動判別してパースする。
+  const bool is_official_10col = (data[0].size () >= 10);
+  const size_t col_id = is_official_10col ? 1 : TarakoConst::ID;
+  const size_t col_lat = is_official_10col ? 4 : TarakoConst::LATITUDE;
+  const size_t col_lon = is_official_10col ? 5 : TarakoConst::LONGITUDE;
+  const size_t col_burn = is_official_10col ? 7 : TarakoConst::BURNABLE;
+  const size_t col_incomb = is_official_10col ? 8 : TarakoConst::INCOMBUSTIBLE;
+  const size_t col_res = is_official_10col ? 9 : TarakoConst::RESOURCE;
+
   size_t start_row = 0;
-  if (!data.empty () && data[0].size () > TarakoConst::LATITUDE
-      && !IsNumericField (data[0][TarakoConst::LATITUDE]))
+  if (data[0].size () > col_lat && !IsNumericField (data[0][col_lat]))
     {
       start_row = 1;
     }
@@ -128,17 +166,24 @@ TarakoUtil::GetGarbageBox (const std::string& csv_file)
     {
       // [C++のお作法] 行ベクタを値コピーせず const auto& で参照する。
       const auto& rec = data[row];
-      if (rec.size () <= TarakoConst::RESOURCE)
+      if (rec.size () <= col_res)
+        {
+          continue;
+        }
+      const std::string lat_str = StripQuotesAndCr (rec[col_lat]);
+      const std::string lon_str = StripQuotesAndCr (rec[col_lon]);
+      if (!IsNumericField (lat_str) || !IsNumericField (lon_str))
         {
           continue;
         }
       GarbageBox g_box;
-      g_box.id = rec[TarakoConst::ID];
-      g_box.latitude = std::stod (rec[TarakoConst::LATITUDE]);
-      g_box.longitude = std::stod (rec[TarakoConst::LONGITUDE]);
-      g_box.burnable = TarakoUtil::IsSupportedGarbageBoxType (rec[TarakoConst::BURNABLE]);
-      g_box.incombustible = TarakoUtil::IsSupportedGarbageBoxType (rec[TarakoConst::INCOMBUSTIBLE]);
-      g_box.resource = TarakoUtil::IsSupportedGarbageBoxType (rec[TarakoConst::RESOURCE]);
+      g_box.id = StripQuotesAndCr (rec[col_id]);
+      g_box.latitude = std::stod (lat_str);
+      g_box.longitude = std::stod (lon_str);
+      g_box.burnable = TarakoUtil::IsSupportedGarbageBoxType (StripQuotesAndCr (rec[col_burn]));
+      g_box.incombustible =
+          TarakoUtil::IsSupportedGarbageBoxType (StripQuotesAndCr (rec[col_incomb]));
+      g_box.resource = TarakoUtil::IsSupportedGarbageBoxType (StripQuotesAndCr (rec[col_res]));
       g_boxes.push_back (std::move (g_box));
     }
   return g_boxes;
@@ -259,6 +304,24 @@ TarakoUtil::GeographicToCartesian (double latitude, double longitude, double alt
                                                                 longitude,
                                                                 altitude_m,
                                                                 GeographicPositions::SPHERE);
+}
+
+Vector
+TarakoUtil::GeographicToEnu (double latitude,
+                             double longitude,
+                             double altitude_m,
+                             double origin_lat,
+                             double origin_lon)
+{
+  // [ns-3のお作法] 自治体スケール（数 km 四方）で ns3::Building (z = 0..height) と
+  // 組み合わせる場合、地球中心座標 (ECEF) ではなく基準点を原点 (0,0,0) とする
+  // ENU 局所平面直交座標（メートル）を使うことで、建物の高さ方向 (Z) が正しく一致する。
+  constexpr double kMetersPerDegLat = 111320.0;
+  constexpr double kPi = 3.14159265358979323846;
+  const double cos_lat0 = std::cos (origin_lat * kPi / 180.0);
+  const double x_east_m = (longitude - origin_lon) * kMetersPerDegLat * cos_lat0;
+  const double y_north_m = (latitude - origin_lat) * kMetersPerDegLat;
+  return Vector (x_east_m, y_north_m, altitude_m);
 }
 
 std::string
