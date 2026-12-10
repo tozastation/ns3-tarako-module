@@ -1,79 +1,34 @@
-#ifndef TARAKO_TRACER_HPP
-#define TARAKO_TRACER_HPP
+/* -*- Mode:C++; c-file-style:"gnu"; indent-tabs-mode:nil; -*- */
+#ifndef TARAKO_TRACER_H
+#define TARAKO_TRACER_H
 
-#include "garbage_station.h"
-#include "node_info.h"
+#include "ns3/node_info.h"
+#include "ns3/packet.h"
+#include "ns3/ptr.h"
+#include "ns3/tarako-application.h"
 
-#include "ns3/lora-net-device.h"
-#include "ns3/group_node.h"
-
-#include <string>
-#include <tuple>
+#include <cstdint>
 #include <unordered_map>
-#include <vector>
 
 namespace ns3 {
 namespace tarako {
 
-    extern void OnLoRaWANEnergyConsumptionChange (
-        NodeInfo* node, 
-        double oldEnergy, 
-        double newEnergy
-    );
-    extern void OnPacketRecievedAtNetworkServer (
-        std::unordered_map<int, tarako::NodeInfo>* node_map, 
-        Ptr<Packet const> packet
-    );
-    extern void OnActivateNode (
-        Ptr<lorawan::LoraNetDevice> device, 
-        GarbageBoxSensor* gs, 
-        NodeInfo* node,
-        Time interval
-    );
+// [C++のお作法] C++ の関数宣言はデフォルトで外部リンケージを持つため、
+// 不要な `extern` キーワードは付けない。
+// またタイポ (OnPacketRecieved... -> OnPacketReceived...) を修正。
 
-    // --- For Grouping --- //
-    extern void OnLoRaWANEnergyConsumptionChangeForGroup(
-        tarako::TarakoNodeData* node_data, 
-        double oldValue, 
-        double newValue
-    );
-    extern void OnPacketRecievedAtNetworkServerForGroup (
-        std::unordered_map<int, tarako::TarakoNodeData>* node_data_map, 
-        Ptr<Packet const> packet
-    );
-    extern void OnActivateNodeForGroup ( 
-        tarako::TarakoNodeData* node_data
-    );
+void OnLoRaWANEnergyConsumptionChange (NodeInfo* node, double old_energy, double new_energy);
 
-    // Decomposed, unit-testable group state-transition helpers
-    extern void BuildAggregatedPayloadAndCandidates (
-        const tarako::TarakoNodeData& leader_node,
-        tarako::TarakoGroupLeaderPayload& out_payload,
-        std::vector<std::tuple<std::string, double>>& out_candidates
-    );
-    extern void ApplyDownlinkTransition (
-        tarako::TarakoNodeData* node_data,
-        const tarako::TarakoGroupDownlink& downlink
-    );
-    extern void HandleLeaderReceive (
-        tarako::TarakoNodeData* node_data,
-        const std::string& src_addr,
-        Ptr<Packet> packet
-    );
-    extern void HandleMemberReceive (
-        tarako::TarakoNodeData* node_data,
-        const std::string& src_addr,
-        Ptr<Packet> packet
-    );
+void OnPacketReceivedAtNetworkServer (std::unordered_map<uint32_t, NodeInfo>* node_map,
+                                      Ptr<const Packet> packet);
 
-    extern void DataIndication (
-        tarako::TarakoNodeData* node_data, 
-        McpsDataIndicationParams params, 
-        Ptr<Packet> packet
-    );
+// [ns-3のお作法] ネットワークサーバの受信コールバックからノード状態へアクセスする際も、
+// 生ポインタではなく Ptr<TarakoApplication> のマップを参照する。
+void OnPacketReceivedAtNetworkServerForGroup (
+    const std::unordered_map<uint32_t, Ptr<TarakoApplication>>* app_map,
+    Ptr<const Packet> packet);
 
-    extern void DataConfirm (McpsDataConfirmParams params);
+} // namespace tarako
+} // namespace ns3
 
-}
-}
-#endif
+#endif /* TARAKO_TRACER_H */
